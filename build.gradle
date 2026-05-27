@@ -1,0 +1,87 @@
+plugins {
+    id 'java'
+    id 'maven-publish'
+    id 'org.springframework.boot' version '3.5.14'
+    id 'io.spring.dependency-management' version '1.1.7'
+    id 'org.springframework.cloud.contract' version '4.3.3'
+    id 'org.asciidoctor.jvm.convert' version '4.0.2'
+}
+
+group = 'com.github.rhafaelcosta.commerce'
+version = '0.0.1-SNAPSHOT'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+repositories {
+    mavenCentral()
+    mavenLocal()
+}
+
+publishing {
+    publications {
+        maven(MavenPublication) {
+            artifact bootJar
+            artifact verifierStubsJar
+        }
+    }
+}
+
+ext {
+    set('springCloudVersion', "2025.0.2")
+    set('snippetsDir', file("build/generated-snippets"))
+}
+
+configurations {
+    compileOnly {
+        extendsFrom annotationProcessor
+    }
+    asciidoctorExt
+}
+
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+
+    compileOnly 'org.projectlombok:lombok'
+    annotationProcessor 'org.projectlombok:lombok'
+    asciidoctorExt 'org.springframework.restdocs:spring-restdocs-asciidoctor'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.restdocs:spring-restdocs-mockmvc'
+    testImplementation 'org.springframework.cloud:spring-cloud-starter-contract-verifier'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+dependencyManagement {
+    imports {
+        mavenBom "org.springframework.cloud:spring-cloud-dependencies:${springCloudVersion}"
+    }
+}
+
+contracts {
+    packageWithBaseClasses = "com.github.rhafaelcosta.commerce.product.catalog.contract.base"
+}
+
+tasks.named('contractTest') {
+    outputs.dir snippetsDir
+    useJUnitPlatform()
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+asciidoctor {
+    dependsOn contractTest
+    inputs.dir snippetsDir
+    attributes 'snippets': snippetsDir
+    sources {
+        include 'index.adoc'
+    }
+    baseDirFollowsSourceFile()
+    outputDir = file("build/docs/asciidoc")
+}
