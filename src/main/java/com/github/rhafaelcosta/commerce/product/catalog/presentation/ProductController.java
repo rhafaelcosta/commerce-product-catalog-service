@@ -5,6 +5,8 @@ import com.github.rhafaelcosta.commerce.product.catalog.application.product.mana
 import com.github.rhafaelcosta.commerce.product.catalog.application.PageModel;
 import com.github.rhafaelcosta.commerce.product.catalog.application.product.query.ProductDetailOutput;
 import com.github.rhafaelcosta.commerce.product.catalog.application.product.query.ProductQueryService;
+import com.github.rhafaelcosta.commerce.product.catalog.application.product.query.ProductSummaryOutput;
+import com.github.rhafaelcosta.commerce.product.catalog.domain.model.category.CategoryNotFoundException;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -21,7 +23,7 @@ public class ProductController {
     private final ProductManagementApplicationService productManagementApplicationService;
 
     @GetMapping
-    public PageModel<ProductDetailOutput> filter(
+    public PageModel<ProductSummaryOutput> filter(
             @RequestParam(name = "size", required = false) Integer size,
             @RequestParam(name = "number", required = false) Integer number) {
         return productQueryService.filter(size, number);
@@ -35,7 +37,12 @@ public class ProductController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ProductDetailOutput create(@RequestBody @Valid ProductInput input) {
-        UUID productId = productManagementApplicationService.create(input);
+        UUID productId;
+        try {
+            productId = productManagementApplicationService.create(input);
+        } catch (CategoryNotFoundException e) {
+            throw new UnprocessableContentException(e.getMessage(), e);
+        }
         return productQueryService.findById(productId);
     }
 
@@ -46,9 +53,15 @@ public class ProductController {
         return productQueryService.findById(productId);
     }
 
-    @DeleteMapping("/{productId}")
+    @PutMapping("/{productId}/enable")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable UUID productId) {
+    public void enable(@PathVariable UUID productId) {
+        productManagementApplicationService.enable(productId);
+    }
+
+    @DeleteMapping("/{productId}/enable")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void disable(@PathVariable UUID productId) {
         productManagementApplicationService.disable(productId);
     }
 

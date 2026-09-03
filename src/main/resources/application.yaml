@@ -1,3 +1,14 @@
+server:
+    port: 8083
+
 spring:
     application:
         name: product-catalog-service
+    mongodb:
+        uri: mongodb://root:commerce@localhost:27017/product_catalog?authSource=admin
+
+logging:
+    level:
+        org.mongodb.driver.protocol.command: DEBUG
+        org.mongodb.driver.protocol.query: DEBUG
+        org.mongodb.driver.connection: DEBUG

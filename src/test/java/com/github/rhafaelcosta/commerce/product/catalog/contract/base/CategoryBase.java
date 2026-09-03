@@ -11,7 +11,7 @@ import io.restassured.module.mockmvc.RestAssuredMockMvc;
 import org.junit.jupiter.api.BeforeEach;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
@@ -19,6 +19,8 @@ import org.springframework.web.context.WebApplicationContext;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
+
+import static org.mockito.Mockito.when;
 
 @WebMvcTest(controllers = CategoryController.class)
 public class CategoryBase {
@@ -43,7 +45,7 @@ public class CategoryBase {
 
         RestAssuredMockMvc.enableLoggingOfRequestAndResponseIfValidationFails();
 
-        Mockito.when(categoryQueryService.filter(Mockito.anyInt(), Mockito.anyInt()))
+        when(categoryQueryService.filter(Mockito.anyInt(), Mockito.anyInt()))
                 .then(answer -> {
                     Integer size = answer.getArgument(0);
                     return PageModel.<CategoryDetailOutput>builder()
@@ -59,13 +61,13 @@ public class CategoryBase {
                             ).build();
                 });
 
-        Mockito.when(categoryQueryService.findById(validCategoryId))
+        when(categoryQueryService.findById(validCategoryId))
                 .thenReturn(CategoryOutputTestDataBuilder.aCategory().id(validCategoryId).build());
 
-        Mockito.when(categoryManagementService.create(Mockito.any(CategoryInput.class)))
+        when(categoryManagementService.create(Mockito.any(CategoryInput.class)))
                 .thenReturn(createdCategoryId);
 
-        Mockito.when(categoryQueryService.findById(createdCategoryId))
+        when(categoryQueryService.findById(createdCategoryId))
                 .thenReturn(CategoryOutputTestDataBuilder.aCategory().id(createdCategoryId).build());
     }
 

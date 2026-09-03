@@ -13,7 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.restdocs.RestDocumentationContextProvider;
 import org.springframework.restdocs.RestDocumentationExtension;
 import org.springframework.restdocs.mockmvc.MockMvcRestDocumentation;
@@ -26,6 +26,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 
+import static org.mockito.Mockito.when;
 import static org.springframework.restdocs.mockmvc.MockMvcRestDocumentation.documentationConfiguration;
 import static org.springframework.restdocs.operation.preprocess.Preprocessors.prettyPrint;
 
@@ -70,20 +71,20 @@ class ProductBase {
     }
 
     private void mockInvalidProductFindById() {
-        Mockito.when(productQueryService.findById(invalidProductId))
+        when(productQueryService.findById(invalidProductId))
                 .thenThrow(new ResourceNotFoundException());
     }
 
     private void mockCreateProduct() {
-        Mockito.when(productManagementApplicationService.create(Mockito.any(ProductInput.class)))
+        when(productManagementApplicationService.create(Mockito.any(ProductInput.class)))
                 .thenReturn(createdProductId);
 
-        Mockito.when(productQueryService.findById(createdProductId))
+        when(productQueryService.findById(createdProductId))
                 .thenReturn(ProductDetailOutputTestDataBuilder.aProduct().inStock(false).build());
     }
 
     private void mockFilterProducts() {
-        Mockito.when(productQueryService.filter(
+        when(productQueryService.filter(
                         Mockito.anyInt(), Mockito.anyInt()))
                 .then(answer -> {
                     Integer size = answer.getArgument(0);
@@ -103,7 +104,7 @@ class ProductBase {
     }
 
     private void mockValidOrderFindById() {
-        Mockito.when(productQueryService.findById(validProductId))
+        when(productQueryService.findById(validProductId))
                 .thenReturn(ProductDetailOutputTestDataBuilder.aProduct().id(validProductId).build());
     }
 
