@@ -40,6 +40,7 @@ configurations {
         extendsFrom annotationProcessor
     }
     asciidoctorExt
+    mockitoAgent { transitive = false }
 }
 
 dependencies {
@@ -52,7 +53,10 @@ dependencies {
     implementation 'com.fasterxml.uuid:java-uuid-generator:5.1.1'
 
     compileOnly 'org.projectlombok:lombok'
+    mockitoAgent 'org.mockito:mockito-core'
+    testCompileOnly 'org.projectlombok:lombok'
     annotationProcessor 'org.projectlombok:lombok'
+    testAnnotationProcessor 'org.projectlombok:lombok'
 
     testImplementation 'org.springframework.restdocs:spring-restdocs-mockmvc'
     testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
@@ -73,6 +77,10 @@ contracts {
     packageWithBaseClasses = "com.github.rhafaelcosta.commerce.product.catalog.contract.base"
 }
 
+tasks.named('check') {
+    dependsOn(test, contractTest, integrationTest)
+}
+
 tasks.named('contractTest') {
     outputs.dir snippetsDir
     useJUnitPlatform()
@@ -80,6 +88,35 @@ tasks.named('contractTest') {
 
 tasks.named('test') {
     useJUnitPlatform()
+}
+
+test {
+    filter {
+        excludeTestsMatching("*IT")
+    }
+    jvmArgs += "-javaagent:${configurations.mockitoAgent.asPath}"
+}
+
+tasks.register('integrationTest', Test) {
+    description = 'Run integration tests.'
+    group = 'verification'
+    jvmArgs += "-javaagent:${configurations.mockitoAgent.asPath}"
+
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+
+    shouldRunAfter test
+
+    useJUnitPlatform()
+
+    testLogging {
+        events "passed"
+    }
+
+    filter {
+        includeTestsMatching "*IT"
+        excludeTestsMatching "*Test"
+    }
 }
 
 asciidoctor {

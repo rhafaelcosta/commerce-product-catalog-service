@@ -4,6 +4,7 @@ import com.github.rhafaelcosta.commerce.product.catalog.application.product.mana
 import com.github.rhafaelcosta.commerce.product.catalog.application.product.management.ProductManagementApplicationService;
 import com.github.rhafaelcosta.commerce.product.catalog.application.PageModel;
 import com.github.rhafaelcosta.commerce.product.catalog.application.product.query.ProductDetailOutput;
+import com.github.rhafaelcosta.commerce.product.catalog.application.product.query.ProductFilter;
 import com.github.rhafaelcosta.commerce.product.catalog.application.product.query.ProductQueryService;
 import com.github.rhafaelcosta.commerce.product.catalog.application.product.query.ProductSummaryOutput;
 import com.github.rhafaelcosta.commerce.product.catalog.domain.model.category.CategoryNotFoundException;
@@ -23,10 +24,8 @@ public class ProductController {
     private final ProductManagementApplicationService productManagementApplicationService;
 
     @GetMapping
-    public PageModel<ProductSummaryOutput> filter(
-            @RequestParam(name = "size", required = false) Integer size,
-            @RequestParam(name = "number", required = false) Integer number) {
-        return productQueryService.filter(size, number);
+    public PageModel<ProductSummaryOutput> filter(ProductFilter filter) {
+        return productQueryService.filter(filter);
     }
 
     @GetMapping("/{productId}")
