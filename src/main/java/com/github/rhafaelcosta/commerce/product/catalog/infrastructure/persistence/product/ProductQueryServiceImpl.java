@@ -18,6 +18,7 @@ import org.springframework.data.mongodb.core.aggregation.AggregationExpressionCr
 import org.springframework.data.mongodb.core.aggregation.ComparisonOperators;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.TextCriteria;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -46,10 +47,8 @@ public class ProductQueryServiceImpl implements ProductQueryService {
         );
 
         Query query = queryWith(filter);
-
-        long totalElements = mongoOperations.count(query, Product.class);
-
         Query pagedQuery = query.with(pageable);
+        long totalElements = mongoOperations.count(query, Product.class);
 
         List<ProductSummaryOutput> products = mongoOperations
                 .find(pagedQuery, Product.class)
@@ -69,6 +68,10 @@ public class ProductQueryServiceImpl implements ProductQueryService {
     }
 
     private Sort sortWith(ProductFilter filter) {
+        if (StringUtils.isNotBlank(filter.getTerm())) {
+            return Sort.by("score");
+        }
+
         return Sort.by(
                 filter.getSortDirectionOrDefault(),
                 filter.getSortByPropertyOrDefault().getPropertyName()
@@ -171,13 +174,8 @@ public class ProductQueryServiceImpl implements ProductQueryService {
             return;
         }
 
-        String regexExpression = String.format(ProductMongoFields.FIND_WORD_REGEX, filter.getTerm());
         query.addCriteria(
-                new Criteria().orOperator(
-                        Criteria.where(ProductMongoFields.NAME).regex(regexExpression),
-                        Criteria.where(ProductMongoFields.BRAND).regex(regexExpression),
-                        Criteria.where(ProductMongoFields.DESCRIPTION).regex(regexExpression)
-                )
+                TextCriteria.forDefaultLanguage().matching(filter.getTerm())
         );
     }
 

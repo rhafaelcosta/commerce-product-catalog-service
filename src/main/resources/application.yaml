@@ -6,6 +6,9 @@ spring:
         name: product-catalog-service
     mongodb:
         uri: mongodb://root:commerce@localhost:27017/product_catalog?authSource=admin
+    data:
+        mongodb:
+            auto-index-creation: true
 
 logging:
     level:
@@ -16,7 +19,7 @@ logging:
 commerce:
     data-load:
         enabled: true
-        auto-drop: true
+        auto-delete: true
         sources:
             -   location: db/testdata/categories.json
                 collection: categories

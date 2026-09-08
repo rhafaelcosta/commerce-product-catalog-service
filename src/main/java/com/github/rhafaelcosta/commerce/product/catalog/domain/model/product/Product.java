@@ -9,9 +9,13 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.data.annotation.*;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.index.Indexed;
+import org.springframework.data.mongodb.core.index.TextIndexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 import org.springframework.data.mongodb.core.mapping.DocumentReference;
 import org.springframework.data.mongodb.core.mapping.Field;
+import org.springframework.data.mongodb.core.mapping.TextScore;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -23,25 +27,38 @@ import java.util.UUID;
 @NoArgsConstructor
 @Document(collection = "products")
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
+@CompoundIndex(
+        name = "pidx_product_by_category_enabledTrue_salePrice",
+        def = "{'categoryId': 1, 'salePrice': 1}",
+        partialFilter = "{'enabled': true}"
+)
+@CompoundIndex(
+        name = "pidx_product_by_category_enabledTrue_addedAt",
+        def = "{'categoryId': 1, 'addedAt': -1}",
+        partialFilter = "{'enabled': true}"
+)
 public class Product {
 
     @Id
     @EqualsAndHashCode.Include
     private UUID id;
 
+    @TextIndexed(weight = 1)
     private String name;
 
+    @Indexed(name = "idx_product_by_brand")
     private String brand;
 
     private Boolean enabled;
 
+    @TextIndexed(weight = 5)
     private String description;
 
     private BigDecimal salePrice;
 
     private BigDecimal regularPrice;
 
-    private Integer quantityInStock;
+    private Integer quantityInStock = 0;
 
     @DocumentReference
     @Field(name = "categoryId")
@@ -63,6 +80,9 @@ public class Product {
     private UUID lastModifiedByUserId;
 
     private Integer discountPercentageRounded;
+
+    @TextScore
+    private float score;
 
     @Builder
     public Product(String name,
