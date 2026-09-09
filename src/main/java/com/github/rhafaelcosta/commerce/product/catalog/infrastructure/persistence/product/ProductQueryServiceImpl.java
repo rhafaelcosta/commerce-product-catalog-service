@@ -11,18 +11,20 @@ import com.github.rhafaelcosta.commerce.product.catalog.domain.model.product.Pro
 import com.github.rhafaelcosta.commerce.product.catalog.domain.model.product.ProductRepository;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
+import org.bson.Document;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoOperations;
-import org.springframework.data.mongodb.core.aggregation.AggregationExpressionCriteria;
-import org.springframework.data.mongodb.core.aggregation.ComparisonOperators;
+import org.springframework.data.mongodb.core.aggregation.*;
 import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.CriteriaDefinition;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.TextCriteria;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
+
+import static org.springframework.data.mongodb.core.aggregation.Aggregation.*;
 
 @Service
 @RequiredArgsConstructor
@@ -40,31 +42,67 @@ public class ProductQueryServiceImpl implements ProductQueryService {
 
     @Override
     public PageModel<ProductSummaryOutput> filter(ProductFilter filter) {
-        PageRequest pageable = PageRequest.of(
+
+        PageRequest pageRequest = PageRequest.of(
                 filter.getPage(),
-                filter.getSize(),
-                sortWith(filter)
+                filter.getSize()
         );
 
-        Query query = queryWith(filter);
-        Query pagedQuery = query.with(pageable);
-        long totalElements = mongoOperations.count(query, Product.class);
+        Optional<TextCriteria> textCriteria = buildTextCriteria(filter);
+        Optional<Criteria> criteria = buildCriteria(filter);
 
-        List<ProductSummaryOutput> products = mongoOperations
-                .find(pagedQuery, Product.class)
-                .stream()
-                .map(product -> mapper.convert(product, ProductSummaryOutput.class))
-                .toList();
+        long totalElements = count(criteria, textCriteria);
+        if (totalElements == 0L) {
+            return PageModel.<ProductSummaryOutput>builder()
+                    .number(0)
+                    .size(0)
+                    .totalPages(0)
+                    .totalElements(0)
+                    .build();
+        }
 
-        int totalPages = (int) Math.ceil((double) totalElements / pageable.getPageSize());
+        List<AggregationOperation> operations = new ArrayList<>();
+        textCriteria.ifPresent(c -> {
+            operations.add(match(c));
+            AggregationOperation addTextScoreField = context ->
+                    new Document("$addFields", new Document("score", new Document("$meta", "textScore")));
+            operations.add(addTextScoreField);
+        });
+        criteria.ifPresent(c -> operations.add(match(c)));
+        
+        operations.addAll(Arrays.asList(
+                lookup("categories", "categoryId", "_id", "category"),
+                unwind("$category"),
+                sort(sortWith(filter)),
+                projectionForSummary(),
+                skip(pageRequest.getOffset()),
+                limit(filter.getSize())
+        ));
+
+        Aggregation aggregation = newAggregation(operations);
+
+        List<ProductSummaryOutput> productSummaryOutputs = mongoOperations
+                .aggregate(aggregation, Product.class, ProductSummaryOutput.class)
+                .getMappedResults();
+
+        int totalPages = (int) Math.ceil((double) totalElements / (double) filter.getSize());
 
         return PageModel.<ProductSummaryOutput>builder()
-                .content(products)
-                .number(pageable.getPageNumber())
-                .size(pageable.getPageSize())
+                .content(productSummaryOutputs)
+                .number(filter.getPage())
+                .size(filter.getSize())
                 .totalElements(totalElements)
                 .totalPages(totalPages)
                 .build();
+
+    }
+
+    private Long count(Optional<Criteria> criteria, Optional<TextCriteria> textCriteria) {
+        Query query = new Query();
+        textCriteria.ifPresent(query::addCriteria);
+        criteria.ifPresent(query::addCriteria);
+
+        return mongoOperations.count(query, Product.class);
     }
 
     private Sort sortWith(ProductFilter filter) {
@@ -78,45 +116,83 @@ public class ProductQueryServiceImpl implements ProductQueryService {
         );
     }
 
-    private Query queryWith(ProductFilter filter) {
-        Query query = new Query();
-
-        addEnabledCriteria(query, filter);
-        addAddedAtCriteria(query, filter);
-        addPriceCriteria(query, filter);
-        addDiscountCriteria(query, filter);
-        addStockCriteria(query, filter);
-        addCategoryCriteria(query, filter);
-        addTermCriteria(query, filter);
-
-        return query;
+    private ProjectionOperation projectionForSummary() {
+        return project()
+                .and("_id").as("_id")
+                .and("addedAt").as("addedAt")
+                .and("name").as("name")
+                .and("brand").as("brand")
+                .and("regularPrice").as("regularPrice")
+                .and("salePrice").as("salePrice")
+                .and("enabled").as("enabled")
+                .and("quantityInStock").as("quantityInStock")
+                .and("discountPercentageRounded").as("discountPercentageRounded")
+                .and("score").as("score")
+                .and("category._id").as("category._id")
+                .and("category.name").as("category.name")
+                .and("score").as("score")
+                .andExpression("quantityInStock > 0").as("inStock")
+                .andExpression("salePrice < regularPrice").as("hasDiscount")
+                .and(StringOperators.Substr.valueOf("description")
+                        .substring(0, 50)).as("shortDescription")
+                ;
     }
 
-    private void addEnabledCriteria(Query query, ProductFilter filter) {
-        if (filter.getEnabled() != null) {
-            query.addCriteria(
-                    Criteria.where(ProductMongoFields.ENABLED).is(filter.getEnabled())
-            );
+    public Optional<TextCriteria> buildTextCriteria(ProductFilter filter) {
+        if (StringUtils.isNotBlank(filter.getTerm())) {
+            return Optional.of(TextCriteria.forDefaultLanguage().matching(filter.getTerm()));
         }
+        return Optional.empty();
     }
 
-    private void addAddedAtCriteria(Query query, ProductFilter filter) {
+    private Optional<Criteria> buildCriteria(ProductFilter filter) {
+        List<CriteriaDefinition> criteria = new ArrayList<>();
+
+        addPriceCriteria(filter).ifPresent(criteria::add);
+        addStockCriteria(filter).ifPresent(criteria::add);
+        addEnabledCriteria(filter).ifPresent(criteria::add);
+        addAddedAtCriteria(filter).ifPresent(criteria::add);
+        addDiscountCriteria(filter).ifPresent(criteria::add);
+        addCategoryCriteria(filter).ifPresent(criteria::add);
+
+        if (criteria.isEmpty()) {
+            return Optional.empty();
+        }
+
+        return Optional.of(new Criteria().andOperator(criteria.toArray(new Criteria[0])));
+    }
+
+    private Optional<CriteriaDefinition> addEnabledCriteria(ProductFilter filter) {
+        if (filter.getEnabled() == null) {
+            return Optional.empty();
+        }
+
+        return Optional.of(
+                Criteria.where(ProductMongoFields.ENABLED).is(filter.getEnabled())
+        );
+    }
+
+    private Optional<CriteriaDefinition> addAddedAtCriteria(ProductFilter filter) {
+        if (filter.getAddedAtFrom() == null && filter.getAddedAtTo() == null) {
+            return Optional.empty();
+        }
+
+        Criteria criteria = Criteria.where(ProductMongoFields.ADDED_AT);
+
         if (filter.getAddedAtFrom() != null) {
-            query.addCriteria(
-                    Criteria.where(ProductMongoFields.ADDED_AT).gte(filter.getAddedAtFrom())
-            );
+            criteria.gte(filter.getAddedAtFrom());
         }
 
         if (filter.getAddedAtTo() != null) {
-            query.addCriteria(
-                    Criteria.where(ProductMongoFields.ADDED_AT).lte(filter.getAddedAtTo())
-            );
+            criteria.lte(filter.getAddedAtTo());
         }
+
+        return Optional.of(criteria);
     }
 
-    private void addPriceCriteria(Query query, ProductFilter filter) {
+    private Optional<CriteriaDefinition> addPriceCriteria(ProductFilter filter) {
         if (filter.getPriceFrom() == null && filter.getPriceTo() == null) {
-            return;
+            return Optional.empty();
         }
 
         Criteria criteria = Criteria.where(ProductMongoFields.SALE_PRICE);
@@ -129,53 +205,50 @@ public class ProductQueryServiceImpl implements ProductQueryService {
             criteria.lte(filter.getPriceTo());
         }
 
-        query.addCriteria(criteria);
+        return Optional.of(criteria);
     }
 
-    private void addDiscountCriteria(Query query, ProductFilter filter) {
+    private Optional<Criteria> addDiscountCriteria(ProductFilter filter) {
         if (filter.getHasDiscount() == null) {
-            return;
+            return Optional.empty();
         }
 
-        query.addCriteria(
-                AggregationExpressionCriteria.whereExpr(
-                        filter.getHasDiscount()
-                                ? ComparisonOperators.valueOf(ProductMongoFields.SALE_PRICE)
-                                .lessThan(ProductMongoFields.REGULAR_PRICE)
-                                : ComparisonOperators.valueOf(ProductMongoFields.SALE_PRICE)
-                                .equalTo(ProductMongoFields.REGULAR_PRICE)
+        if (Boolean.TRUE.equals(filter.getHasDiscount())) {
+            return Optional.of(
+                    Criteria.expr(
+                            ComparisonOperators.valueOf(ProductMongoFields.SALE_PRICE)
+                                    .lessThan(ProductMongoFields.REGULAR_PRICE)
+                    )
+            );
+        }
+
+        return Optional.of(
+                Criteria.expr(
+                        ComparisonOperators.valueOf(ProductMongoFields.SALE_PRICE)
+                                .greaterThanEqualTo(ProductMongoFields.REGULAR_PRICE)
                 )
         );
     }
 
-    private void addStockCriteria(Query query, ProductFilter filter) {
+    private Optional<CriteriaDefinition> addStockCriteria(ProductFilter filter) {
         if (filter.getInStock() == null) {
-            return;
+            return Optional.empty();
         }
 
-        query.addCriteria(
-                filter.getInStock()
-                        ? Criteria.where(ProductMongoFields.QUANTITY_IN_STOCK).gt(0)
-                        : Criteria.where(ProductMongoFields.QUANTITY_IN_STOCK).is(0)
-        );
+        Criteria criteria = Boolean.TRUE.equals(filter.getInStock())
+                ? Criteria.where(ProductMongoFields.QUANTITY_IN_STOCK).gt(0)
+                : Criteria.where(ProductMongoFields.QUANTITY_IN_STOCK).is(0);
+
+        return Optional.of(criteria);
     }
 
-    private void addCategoryCriteria(Query query, ProductFilter filter) {
-        if (filter.getCategoriesId() != null && filter.getCategoriesId().length > 0) {
-            query.addCriteria(
-                    Criteria.where(ProductMongoFields.CATEGORY_ID)
-                            .in((Object[]) filter.getCategoriesId())
-            );
-        }
-    }
-
-    private void addTermCriteria(Query query, ProductFilter filter) {
-        if (StringUtils.isBlank(filter.getTerm())) {
-            return;
+    private Optional<CriteriaDefinition> addCategoryCriteria(ProductFilter filter) {
+        if (filter.getCategoriesId() == null || filter.getCategoriesId().length == 0) {
+            return Optional.empty();
         }
 
-        query.addCriteria(
-                TextCriteria.forDefaultLanguage().matching(filter.getTerm())
+        return Optional.of(
+                Criteria.where(ProductMongoFields.CATEGORY_ID).in((Object[]) filter.getCategoriesId())
         );
     }
 

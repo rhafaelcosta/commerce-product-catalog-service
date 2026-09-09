@@ -15,8 +15,4 @@ public class ProductMongoFields {
     public static final String REGULAR_PRICE = "regularPrice";
     public static final String QUANTITY_IN_STOCK = "quantityInStock";
 
-    public static final String FIND_WORD_REGEX = "(?i)%s";
-
-
-
 }
