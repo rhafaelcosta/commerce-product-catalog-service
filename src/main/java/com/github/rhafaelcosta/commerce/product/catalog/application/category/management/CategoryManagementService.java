@@ -1,6 +1,7 @@
 package com.github.rhafaelcosta.commerce.product.catalog.application.category.management;
 
-import com.github.rhafaelcosta.commerce.product.catalog.application.ResourceNotFoundException;
+import com.github.rhafaelcosta.commerce.product.catalog.application.category.ApplicationMessagePublisher;
+import com.github.rhafaelcosta.commerce.product.catalog.application.category.event.CategoryUpdatedEvent;
 import com.github.rhafaelcosta.commerce.product.catalog.domain.model.category.Category;
 import com.github.rhafaelcosta.commerce.product.catalog.domain.model.category.CategoryNotFoundException;
 import com.github.rhafaelcosta.commerce.product.catalog.domain.model.category.CategoryRepository;
@@ -15,6 +16,7 @@ import java.util.UUID;
 public class CategoryManagementService {
 
     private final CategoryRepository categoryRepository;
+    private final ApplicationMessagePublisher applicationMessagePublisher;
 
     public UUID create(@Valid CategoryInput input) {
         Category category = new Category(input.getName(), input.getEnabled());
@@ -28,6 +30,12 @@ public class CategoryManagementService {
         category.setName(input.getName());
         category.setEnabled(input.getEnabled());
         categoryRepository.save(category);
+
+        applicationMessagePublisher.send(new CategoryUpdatedEvent(
+                category.getId(),
+                category.getName(),
+                category.getEnabled()
+        ));
     }
 
     public void disable(UUID categoryId) {
@@ -35,6 +43,13 @@ public class CategoryManagementService {
                 .orElseThrow(() -> new CategoryNotFoundException(categoryId));
         category.setEnabled(false);
         categoryRepository.save(category);
+
+        applicationMessagePublisher.send(new CategoryUpdatedEvent(
+                category.getId(),
+                category.getName(),
+                category.getEnabled()
+        ));
+
     }
 
 }

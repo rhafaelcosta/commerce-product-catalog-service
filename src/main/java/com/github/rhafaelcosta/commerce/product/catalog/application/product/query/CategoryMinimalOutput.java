@@ -1,5 +1,6 @@
 package com.github.rhafaelcosta.commerce.product.catalog.application.product.query;
 
+import com.github.rhafaelcosta.commerce.product.catalog.infrastructure.utility.Slugfier;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -14,4 +15,10 @@ import java.util.UUID;
 public class CategoryMinimalOutput {
     private UUID id;
     private String name;
+    private Boolean enabled;
+
+    public String getSlug() {
+        return Slugfier.slugify(this.getName());
+    }
+
 }

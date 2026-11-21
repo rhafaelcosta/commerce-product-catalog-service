@@ -3,18 +3,14 @@ package com.github.rhafaelcosta.commerce.product.catalog.domain.model.product;
 import com.github.rhafaelcosta.commerce.product.catalog.domain.model.DomainException;
 import com.github.rhafaelcosta.commerce.product.catalog.domain.model.IdGenerator;
 import com.github.rhafaelcosta.commerce.product.catalog.domain.model.category.Category;
-import lombok.Builder;
-import lombok.EqualsAndHashCode;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
+import lombok.*;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.data.annotation.*;
+import org.springframework.data.domain.AbstractAggregateRoot;
 import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.index.TextIndexed;
 import org.springframework.data.mongodb.core.mapping.Document;
-import org.springframework.data.mongodb.core.mapping.DocumentReference;
-import org.springframework.data.mongodb.core.mapping.Field;
 import org.springframework.data.mongodb.core.mapping.TextScore;
 
 import java.math.BigDecimal;
@@ -24,20 +20,20 @@ import java.util.Objects;
 import java.util.UUID;
 
 @Getter
-@NoArgsConstructor
 @Document(collection = "products")
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
 @CompoundIndex(
         name = "pidx_product_by_category_enabledTrue_salePrice",
-        def = "{'categoryId': 1, 'salePrice': 1}",
+        def = "{'category.id': 1, 'salePrice': 1}",
         partialFilter = "{'enabled': true}"
 )
 @CompoundIndex(
         name = "pidx_product_by_category_enabledTrue_addedAt",
-        def = "{'categoryId': 1, 'addedAt': -1}",
+        def = "{'category.id': 1, 'addedAt': -1}",
         partialFilter = "{'enabled': true}"
 )
-public class Product {
+public class Product extends AbstractAggregateRoot<Product> {
 
     @Id
     @EqualsAndHashCode.Include
@@ -60,10 +56,6 @@ public class Product {
 
     private Integer quantityInStock = 0;
 
-    @DocumentReference
-    @Field(name = "categoryId")
-    private Category category;
-
     @Version
     private Long version;
 
@@ -81,6 +73,8 @@ public class Product {
 
     private Integer discountPercentageRounded;
 
+    private ProductCategory category;
+
     @TextScore
     private float score;
 
@@ -95,11 +89,13 @@ public class Product {
         this.setId(IdGenerator.generateTimeBasedUUID());
         this.setName(name);
         this.setBrand(brand);
-        this.setDescription(description);
         this.setEnabled(enabled);
         this.setCategory(category);
-        this.setRegularPrice(regularPrice);
         this.setSalePrice(salePrice);
+        this.setDescription(description);
+        this.setRegularPrice(regularPrice);
+
+        super.registerEvent(ProductAddedEvent.builder().productId(this.id).build());
     }
 
     public void setName(String name) {
@@ -120,44 +116,24 @@ public class Product {
         this.description = description;
     }
 
-    public void setRegularPrice(BigDecimal regularPrice) {
-        Objects.requireNonNull(regularPrice);
-        if (regularPrice.signum() == -1) {
-            throw new IllegalArgumentException();
+    public void setEnabled(Boolean enabled) {
+        Objects.requireNonNull(enabled);
+        Boolean wasEnabled = this.enabled;
+        this.enabled = enabled;
+        if (wasEnabled != null && wasEnabled && !this.getEnabled()) {
+            this.registerEvent(ProductDelistedEvent.builder()
+                    .productId(this.getId())
+                    .build());
+        } else if (wasEnabled != null && !wasEnabled && this.getEnabled()) {
+            this.registerEvent(ProductListedEvent.builder()
+                    .productId(this.getId())
+                    .build());
         }
-
-        if (this.salePrice == null) {
-            this.salePrice = regularPrice;
-        } else if (regularPrice.compareTo(this.salePrice) < 0) {
-            throw new DomainException("Sale price cannot be greater than regular price");
-        }
-        this.regularPrice = regularPrice;
-        this.calculateDiscountPercentage();
-    }
-
-    public void setSalePrice(BigDecimal salePrice) {
-        Objects.requireNonNull(salePrice);
-        if (salePrice.signum() == -1) {
-            throw new IllegalArgumentException();
-        }
-
-        if (this.regularPrice == null) {
-            this.regularPrice = salePrice;
-        } else if (this.regularPrice.compareTo(salePrice) < 0) {
-            throw new DomainException("Sale price cannot be greater than regular price");
-        }
-        this.salePrice = salePrice;
-        this.calculateDiscountPercentage();
     }
 
     public void setCategory(Category category) {
         Objects.requireNonNull(category);
-        this.category = category;
-    }
-
-    public void setEnabled(Boolean enabled) {
-        Objects.requireNonNull(enabled);
-        this.enabled = enabled;
+        this.category = ProductCategory.of(category);
     }
 
     public void disable() {
@@ -176,6 +152,84 @@ public class Product {
         return getDiscountPercentageRounded() != null && getDiscountPercentageRounded() > 0;
     }
 
+    public void changePrice(BigDecimal regularPrice, BigDecimal salePrice) {
+        Objects.requireNonNull(regularPrice);
+        Objects.requireNonNull(salePrice);
+
+        BigDecimal oldRegularPrice = this.regularPrice;
+        BigDecimal oldSalePrice = this.salePrice;
+
+        boolean wasOnSale = getHasDiscount();
+
+        if (regularPrice.compareTo(salePrice) < 0) {
+            throw new DomainException("Sale price cannot be greater than regular price");
+        }
+
+        setRegularPrice(regularPrice);
+        setSalePrice(salePrice);
+
+        if (pricesDidNotChange(oldRegularPrice, oldSalePrice)) {
+            return;
+        }
+
+        registerPriceChangedEvent(oldRegularPrice, oldSalePrice);
+
+        if (isNewlyOnSale(wasOnSale)) {
+            registerProductPlacedOnSaleEvent();
+        }
+
+    }
+
+    private boolean pricesDidNotChange(BigDecimal oldRegularPrice, BigDecimal oldSalePrice) {
+        return Objects.equals(this.regularPrice, oldRegularPrice)
+                && Objects.equals(this.salePrice, oldSalePrice);
+    }
+
+    private boolean isNewlyOnSale(boolean wasOnSale) {
+        return getHasDiscount() && !wasOnSale;
+    }
+
+    private void registerPriceChangedEvent(BigDecimal oldRegularPrice, BigDecimal oldSalePrice) {
+        super.registerEvent(
+                ProductPriceChangedEvent.builder()
+                        .productId(this.id)
+                        .newSalePrice(this.salePrice)
+                        .newRegularPrice(this.regularPrice)
+                        .oldRegularPrice(oldRegularPrice)
+                        .oldSalePrice(oldSalePrice)
+                        .build()
+        );
+    }
+
+    private void registerProductPlacedOnSaleEvent() {
+        super.registerEvent(ProductPlacedOnSaleEvent.builder()
+                .productId(this.id)
+                .regularPrice(this.regularPrice)
+                .salePrice(this.salePrice)
+                .build()
+        );
+    }
+
+    private void setRegularPrice(BigDecimal regularPrice) {
+        Objects.requireNonNull(regularPrice);
+        if (regularPrice.signum() == -1) {
+            throw new IllegalArgumentException();
+        }
+
+        this.regularPrice = regularPrice;
+        this.calculateDiscountPercentage();
+    }
+
+    private void setSalePrice(BigDecimal salePrice) {
+        Objects.requireNonNull(salePrice);
+        if (salePrice.signum() == -1) {
+            throw new IllegalArgumentException();
+        }
+
+        this.salePrice = salePrice;
+        this.calculateDiscountPercentage();
+    }
+
     private void setId(UUID id) {
         Objects.requireNonNull(id);
         this.id = id;
@@ -186,7 +240,7 @@ public class Product {
         if (quantityInStock < 0) {
             throw new IllegalArgumentException();
         }
-        this.quantityInStock = quantityInStock;
+        this.quantityInStock =quantityInStock;
     }
 
     private void calculateDiscountPercentage() {
