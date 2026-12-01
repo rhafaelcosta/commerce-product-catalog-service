@@ -1,0 +1,3 @@
+spring:
+    mongodb:
+        uri: mongodb://root:commerce@localhost:27017/product_catalog?authSource=admin

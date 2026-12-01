@@ -6,6 +6,7 @@ import com.github.rhafaelcosta.commerce.product.catalog.domain.model.category.Ca
 import com.github.rhafaelcosta.commerce.product.catalog.domain.model.product.Product;
 import com.github.rhafaelcosta.commerce.product.catalog.domain.model.product.ProductNotFoundException;
 import com.github.rhafaelcosta.commerce.product.catalog.domain.model.product.ProductRepository;
+import com.github.rhafaelcosta.commerce.product.catalog.domain.model.product.StockService;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -16,6 +17,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ProductManagementApplicationService {
 
+    private final StockService stockService;
     private final ProductRepository productRepository;
     private final CategoryRepository categoryRepository;
 
@@ -45,6 +47,16 @@ public class ProductManagementApplicationService {
         Product product = findProduct(productId);
         product.enable();
         productRepository.save(product);
+    }
+
+    public void restock(UUID productId, int quantity) {
+        Product product = findProduct(productId);
+        stockService.restock(product, quantity);
+    }
+
+    public void withdraw(UUID productId, int quantity) {
+        Product product = findProduct(productId);
+        stockService.withdraw(product, quantity);
     }
 
     private Product mapToProduct(ProductInput input) {

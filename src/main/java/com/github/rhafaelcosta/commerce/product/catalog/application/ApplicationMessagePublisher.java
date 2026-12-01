@@ -1,4 +1,4 @@
-package com.github.rhafaelcosta.commerce.product.catalog.application.category;
+package com.github.rhafaelcosta.commerce.product.catalog.application;
 
 public interface ApplicationMessagePublisher {
 

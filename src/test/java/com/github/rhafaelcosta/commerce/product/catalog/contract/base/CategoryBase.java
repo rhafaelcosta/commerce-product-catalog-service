@@ -45,7 +45,7 @@ public class CategoryBase {
 
         RestAssuredMockMvc.enableLoggingOfRequestAndResponseIfValidationFails();
 
-        when(categoryQueryService.filter(Mockito.anyInt(), Mockito.anyInt()))
+        when(categoryQueryService.filter(Mockito.any()))
                 .then(answer -> {
                     Integer size = answer.getArgument(0);
                     return PageModel.<CategoryDetailOutput>builder()

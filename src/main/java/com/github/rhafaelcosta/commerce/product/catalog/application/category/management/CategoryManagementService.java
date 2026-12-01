@@ -1,6 +1,6 @@
 package com.github.rhafaelcosta.commerce.product.catalog.application.category.management;
 
-import com.github.rhafaelcosta.commerce.product.catalog.application.category.ApplicationMessagePublisher;
+import com.github.rhafaelcosta.commerce.product.catalog.application.ApplicationMessagePublisher;
 import com.github.rhafaelcosta.commerce.product.catalog.application.category.event.CategoryUpdatedEvent;
 import com.github.rhafaelcosta.commerce.product.catalog.domain.model.category.Category;
 import com.github.rhafaelcosta.commerce.product.catalog.domain.model.category.CategoryNotFoundException;
