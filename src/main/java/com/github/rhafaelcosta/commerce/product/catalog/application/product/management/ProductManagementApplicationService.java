@@ -3,13 +3,11 @@ package com.github.rhafaelcosta.commerce.product.catalog.application.product.man
 import com.github.rhafaelcosta.commerce.product.catalog.domain.model.category.Category;
 import com.github.rhafaelcosta.commerce.product.catalog.domain.model.category.CategoryNotFoundException;
 import com.github.rhafaelcosta.commerce.product.catalog.domain.model.category.CategoryRepository;
-import com.github.rhafaelcosta.commerce.product.catalog.domain.model.product.Product;
-import com.github.rhafaelcosta.commerce.product.catalog.domain.model.product.ProductNotFoundException;
-import com.github.rhafaelcosta.commerce.product.catalog.domain.model.product.ProductRepository;
-import com.github.rhafaelcosta.commerce.product.catalog.domain.model.product.StockService;
+import com.github.rhafaelcosta.commerce.product.catalog.domain.model.product.*;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 
@@ -20,6 +18,7 @@ public class ProductManagementApplicationService {
     private final StockService stockService;
     private final ProductRepository productRepository;
     private final CategoryRepository categoryRepository;
+    private final StockMovementRepository stockMovementRepository;
 
     public UUID create(ProductInput input) {
         Product product = mapToProduct(input);
@@ -49,14 +48,21 @@ public class ProductManagementApplicationService {
         productRepository.save(product);
     }
 
+    @Transactional
     public void restock(UUID productId, int quantity) {
         Product product = findProduct(productId);
-        stockService.restock(product, quantity);
+        StockMovement movement = stockService.restock(product, quantity);
+        stockMovementRepository.save(movement);
+        if (quantity == 2) {
+            throw new RuntimeException();
+        }
     }
 
+    @Transactional
     public void withdraw(UUID productId, int quantity) {
         Product product = findProduct(productId);
-        stockService.withdraw(product, quantity);
+        StockMovement movement = stockService.withdraw(product, quantity);
+        stockMovementRepository.save(movement);
     }
 
     private Product mapToProduct(ProductInput input) {

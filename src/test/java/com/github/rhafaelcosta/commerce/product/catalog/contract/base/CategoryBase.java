@@ -4,6 +4,7 @@ import com.github.rhafaelcosta.commerce.product.catalog.application.PageModel;
 import com.github.rhafaelcosta.commerce.product.catalog.application.category.management.CategoryInput;
 import com.github.rhafaelcosta.commerce.product.catalog.application.category.management.CategoryManagementService;
 import com.github.rhafaelcosta.commerce.product.catalog.application.category.query.CategoryDetailOutput;
+import com.github.rhafaelcosta.commerce.product.catalog.application.category.query.CategoryFilter;
 import com.github.rhafaelcosta.commerce.product.catalog.application.category.query.CategoryOutputTestDataBuilder;
 import com.github.rhafaelcosta.commerce.product.catalog.application.category.query.CategoryQueryService;
 import com.github.rhafaelcosta.commerce.product.catalog.presentation.CategoryController;
@@ -47,10 +48,10 @@ public class CategoryBase {
 
         when(categoryQueryService.filter(Mockito.any()))
                 .then(answer -> {
-                    Integer size = answer.getArgument(0);
+                    CategoryFilter filter = answer.getArgument(0);
                     return PageModel.<CategoryDetailOutput>builder()
                             .number(0)
-                            .size(size)
+                            .size(filter.getSize())
                             .totalPages(1)
                             .totalElements(2)
                             .content(

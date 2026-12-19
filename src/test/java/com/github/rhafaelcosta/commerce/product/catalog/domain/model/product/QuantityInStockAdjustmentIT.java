@@ -1,5 +1,6 @@
 package com.github.rhafaelcosta.commerce.product.catalog.domain.model.product;
 
+import com.github.rhafaelcosta.commerce.product.catalog.TestcontainerMongoDBConfig;
 import com.github.rhafaelcosta.commerce.product.catalog.infrastructure.persistence.MongoConfig;
 import com.github.rhafaelcosta.commerce.product.catalog.infrastructure.persistence.dataload.DataLoadProperties;
 import com.github.rhafaelcosta.commerce.product.catalog.infrastructure.persistence.dataload.DataLoader;
@@ -16,9 +17,10 @@ import java.util.UUID;
 
 @DataMongoTest
 @Import({
-        MongoConfig.class,
         DataLoader.class,
+        MongoConfig.class,
         DataLoadProperties.class,
+        TestcontainerMongoDBConfig.class,
         QuantityInStockAdjustmentMongoDBImpl.class
 })
 class QuantityInStockAdjustmentIT {
